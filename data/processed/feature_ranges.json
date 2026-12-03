@@ -1,0 +1,36 @@
+{
+  "source": "dev.csv (80% de desenvolvimento)",
+  "n_rows": 341,
+  "features": {
+    "X1 transaction date": {
+      "min": 2012.6666667,
+      "max": 2013.5833333
+    },
+    "X2 house age": {
+      "min": 0.0,
+      "max": 43.8
+    },
+    "X3 distance to the nearest MRT station": {
+      "min": 23.38284,
+      "max": 6488.021
+    },
+    "X4 number of convenience stores": {
+      "min": 0.0,
+      "max": 10.0
+    },
+    "X5 latitude": {
+      "min": 24.93207,
+      "max": 25.01459
+    },
+    "X6 longitude": {
+      "min": 121.47353,
+      "max": 121.56627
+    }
+  },
+  "target": {
+    "column": "Y house price of unit area",
+    "unit": "10.000 NTD por Ping",
+    "min": 7.6,
+    "max": 117.5
+  }
+}
