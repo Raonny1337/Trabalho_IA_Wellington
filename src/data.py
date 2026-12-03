@@ -1,8 +1,8 @@
 """Preparação dos dados: Real Estate Valuation (UCI id 477).
 
 Fluxo: obter/verificar o arquivo bruto -> validar e limpar -> dividir em
-desenvolvimento (80%) e teste (20%) sem separar imóveis da mesma coordenada
--> salvar CSVs e o domínio observado (dominio.json).
+conjunto de desenvolvimento (80%) e conjunto de teste (20%) sem separar imóveis
+da mesma coordenada -> salvar CSVs e as faixas de valores observadas.
 
 Uso (a partir de qualquer pasta):  python src/data.py
 """
@@ -24,7 +24,9 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW_DIR = ROOT / "data" / "raw"
 PROCESSED_DIR = ROOT / "data" / "processed"
 RAW_FILE = RAW_DIR / "Real estate valuation data set.xlsx"
-DOMAIN_FILENAME = "dominio.json"
+DEV_FILENAME = "dev.csv"
+TEST_FILENAME = "test.csv"
+FEATURE_RANGES_FILENAME = "feature_ranges.json"
 
 UCI_ZIP_URL = "https://archive.ics.uci.edu/static/public/477/real+estate+valuation+data+set.zip"
 EXPECTED_SHA256: Optional[str] = "597d72fcc6c0539e6035a033ddb387db48fff3fb1f3c98fee31fe081c64a9059"
@@ -38,6 +40,17 @@ STORES_COL = "X4 number of convenience stores"
 LAT_COL = "X5 latitude"
 LON_COL = "X6 longitude"
 FEATURE_COLS = [DATE_COL, AGE_COL, DIST_COL, STORES_COL, LAT_COL, LON_COL]
+
+# Rótulos em português para a interface e o relatório (os nomes originais das colunas não mudam).
+COLUMN_LABELS_PT = {
+    DATE_COL: "Data da transação (ano + mês/12)",
+    AGE_COL: "Idade do imóvel (anos)",
+    DIST_COL: "Distância até a estação de metrô (m)",
+    STORES_COL: "Lojas de conveniência próximas (quantidade)",
+    LAT_COL: "Latitude (graus)",
+    LON_COL: "Longitude (graus)",
+    TARGET_COL: "Preço por unidade de área (10.000 NTD por Ping)",
+}
 
 # Faixas aceitas na validação dos dados brutos: (mínimo, máximo); None = sem limite.
 # Latitude/longitude: caixa ampla em torno de Taiwan, só para pegar erros grosseiros.
@@ -58,12 +71,8 @@ RANDOM_STATE = 42
 # ----------------------------------------------------------------------------
 # Obtenção e integridade do arquivo bruto
 # ----------------------------------------------------------------------------
-def ensure_raw_data(file_path: Path = RAW_FILE) -> Path:
-    """Usa o arquivo local em data/raw ou baixa da UCI caso não exista.
-
-    O arquivo bruto é reutilizado para evitar um download a cada execução.
-    Quando ausente, o ZIP da UCI é aberto em memória e apenas o .xlsx é salvo.
-    """
+def download_raw_data_if_missing(file_path: Path = RAW_FILE) -> Path:
+    """Usa o arquivo local em data/raw ou baixa da UCI caso não exista."""
     if file_path.exists():
         return file_path
 
@@ -76,11 +85,7 @@ def ensure_raw_data(file_path: Path = RAW_FILE) -> Path:
 
 
 def verify_sha256(file_path: Path, expected_hash: Optional[str] = EXPECTED_SHA256) -> str:
-    """Calcula o SHA-256 do arquivo bruto e interrompe se houver divergência.
-
-    Essa verificação impede que o pipeline use uma versão incompleta ou
-    modificada da base, mesmo que ela esteja no caminho esperado.
-    """
+    """Calcula o SHA-256 do arquivo bruto e interrompe se houver divergência."""
     digest = hashlib.sha256(file_path.read_bytes()).hexdigest()
     if expected_hash and digest != expected_hash:
         raise ValueError(f"SHA-256 inválido! Esperado: {expected_hash} | Obtido: {digest}")
@@ -91,14 +96,9 @@ def verify_sha256(file_path: Path, expected_hash: Optional[str] = EXPECTED_SHA25
 # Validação e limpeza
 # ----------------------------------------------------------------------------
 def validate_data(df: pd.DataFrame) -> None:
-    """Confere faixas e tipos e levanta um erro com todos os problemas encontrados.
-
-    A validação ocorre antes da divisão, evitando que dados plausivelmente
-    inválidos sejam distribuídos entre os conjuntos de treino e teste.
-    """
+    """Confere faixas e tipos. Levanta ValueError listando TODOS os problemas."""
     problems: list[str] = []
 
-    # Faixas superiores iguais a None representam variáveis sem limite máximo.
     for col, (low, high) in VALID_RANGES.items():
         series = df[col]
         if low is not None:
@@ -123,13 +123,11 @@ def validate_data(df: pd.DataFrame) -> None:
 
 
 def load_and_clean_data(file_path: Path = RAW_FILE) -> tuple[pd.DataFrame, dict]:
-    """Lê a planilha e produz o DataFrame limpo usado em todo o projeto.
+    """Lê a planilha, remove 'No', trata ausentes, valida faixas e remove duplicatas exatas.
 
-    O resultado também inclui estatísticas de limpeza para permitir uma
-    comparação objetiva entre o arquivo bruto e o conjunto final.
+    Retorna (dados_limpos, cleaning_report), onde cleaning_report resume o que foi feito.
     """
     df = pd.read_excel(file_path)
-    # Normaliza os nomes para evitar falhas causadas por espaços nas extremidades.
     df.columns = df.columns.str.strip()
     raw_rows = len(df)
 
@@ -159,67 +157,64 @@ def load_and_clean_data(file_path: Path = RAW_FILE) -> tuple[pd.DataFrame, dict]
     df = df.drop_duplicates().reset_index(drop=True)
     exact_duplicates = before_dedup - len(df)
 
-    stats = {
+    cleaning_report = {
         "raw_rows": raw_rows,
         "missing_values": missing_values,
         "exact_duplicates": exact_duplicates,
         "clean_rows": len(df),
     }
-    return df, stats
+    return df, cleaning_report
 
 
 # ----------------------------------------------------------------------------
-# Grupos, divisão e domínio observado
+# Grupos, divisão e faixas de valores
 # ----------------------------------------------------------------------------
-def make_groups(df: pd.DataFrame) -> pd.Series:
-    """Grupo = par (latitude, longitude). Aproxima 'mesmo prédio/terreno'.
+def make_property_groups(df: pd.DataFrame) -> pd.Series:
+    """Grupo de imóvel = par (latitude, longitude). Aproxima 'mesmo prédio/terreno'.
 
-    Use estes grupos na divisão treino/teste E na validação cruzada
+    Use estes grupos na divisão desenvolvimento/teste E na validação cruzada
     (GroupKFold), para que o mesmo imóvel não apareça em partes diferentes.
     """
     return df[LAT_COL].astype(str) + "_" + df[LON_COL].astype(str)
 
 
-def compute_domain(train_dev: pd.DataFrame) -> dict:
+def compute_feature_ranges(dev_set: pd.DataFrame) -> dict:
     """Mínimo e máximo de cada atributo (e do alvo) no conjunto de desenvolvimento."""
     def span(col: str) -> dict:
-        return {"min": float(train_dev[col].min()), "max": float(train_dev[col].max())}
+        return {"min": float(dev_set[col].min()), "max": float(dev_set[col].max())}
 
     return {
-        "fonte": "train_dev.csv (80% de desenvolvimento)",
-        "n_registros": int(len(train_dev)),
-        "atributos": {col: span(col) for col in FEATURE_COLS},
-        "alvo": {"coluna": TARGET_COL, "unidade": "10.000 NTD por Ping", **span(TARGET_COL)},
+        "source": f"{DEV_FILENAME} (80% de desenvolvimento)",
+        "n_rows": int(len(dev_set)),
+        "features": {col: span(col) for col in FEATURE_COLS},
+        "target": {"column": TARGET_COL, "unit": "10.000 NTD por Ping", **span(TARGET_COL)},
     }
 
 
-def split_and_save(df: pd.DataFrame, output_dir: Path = PROCESSED_DIR) -> dict:
-    """Divide 80/20 mantendo imóveis da mesma coordenada no mesmo conjunto.
+def split_dev_test_and_save(df: pd.DataFrame, output_dir: Path = PROCESSED_DIR) -> dict:
+    """Divide em desenvolvimento (80%) e teste (20%), mantendo imóveis da mesma coordenada juntos.
 
-    Salva train_dev.csv, test.csv e dominio.json (calculado só no desenvolvimento).
-
-    A versão fixa de random_state torna o particionamento reproduzível: duas
-    execuções com os mesmos dados devem produzir exatamente as mesmas linhas.
+    Salva dev.csv, test.csv e feature_ranges.json (calculado só no desenvolvimento).
     """
-    groups = make_groups(df)
+    groups = make_property_groups(df)
     splitter = GroupShuffleSplit(n_splits=1, test_size=TEST_SIZE, random_state=RANDOM_STATE)
     dev_idx, test_idx = next(splitter.split(df, groups=groups))
 
-    train_dev = df.iloc[dev_idx].reset_index(drop=True)
-    test = df.iloc[test_idx].reset_index(drop=True)
+    dev_set = df.iloc[dev_idx].reset_index(drop=True)
+    test_set = df.iloc[test_idx].reset_index(drop=True)
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    train_dev.to_csv(output_dir / "train_dev.csv", index=False)
-    test.to_csv(output_dir / "test.csv", index=False)
-    (output_dir / DOMAIN_FILENAME).write_text(
-        json.dumps(compute_domain(train_dev), indent=2, ensure_ascii=False) + "\n",
+    dev_set.to_csv(output_dir / DEV_FILENAME, index=False)
+    test_set.to_csv(output_dir / TEST_FILENAME, index=False)
+    (output_dir / FEATURE_RANGES_FILENAME).write_text(
+        json.dumps(compute_feature_ranges(dev_set), indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
 
     return {
         "total_groups": int(groups.nunique()),
-        "train_dev_rows": len(train_dev),
-        "test_rows": len(test),
+        "dev_rows": len(dev_set),
+        "test_rows": len(test_set),
     }
 
 
@@ -233,21 +228,21 @@ def _read_processed(name: str, processed_dir: Path) -> pd.DataFrame:
     return pd.read_csv(path)
 
 
-def load_train_dev(processed_dir: Path = PROCESSED_DIR) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
+def load_dev_set(processed_dir: Path = PROCESSED_DIR) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
     """Retorna (X, y, groups) do desenvolvimento. Use groups em GroupKFold(5)."""
-    df = _read_processed("train_dev.csv", processed_dir)
-    return df[FEATURE_COLS], df[TARGET_COL], make_groups(df)
+    df = _read_processed(DEV_FILENAME, processed_dir)
+    return df[FEATURE_COLS], df[TARGET_COL], make_property_groups(df)
 
 
-def load_test(processed_dir: Path = PROCESSED_DIR) -> tuple[pd.DataFrame, pd.Series]:
+def load_test_set(processed_dir: Path = PROCESSED_DIR) -> tuple[pd.DataFrame, pd.Series]:
     """Retorna (X, y) do teste. Usar somente na avaliação final."""
-    df = _read_processed("test.csv", processed_dir)
+    df = _read_processed(TEST_FILENAME, processed_dir)
     return df[FEATURE_COLS], df[TARGET_COL]
 
 
-def load_domain(processed_dir: Path = PROCESSED_DIR) -> dict:
-    """Lê dominio.json (faixas observadas no desenvolvimento) para o alerta de extrapolação."""
-    path = processed_dir / DOMAIN_FILENAME
+def load_feature_ranges(processed_dir: Path = PROCESSED_DIR) -> dict:
+    """Lê feature_ranges.json (faixas do desenvolvimento) para o alerta de extrapolação."""
+    path = processed_dir / FEATURE_RANGES_FILENAME
     if not path.exists():
         raise FileNotFoundError(f"{path} não encontrado. Rode `python src/data.py` primeiro.")
     return json.loads(path.read_text(encoding="utf-8"))
@@ -277,12 +272,12 @@ def decode_transaction_date(value: float) -> tuple[int, int]:
 
 
 if __name__ == "__main__":
-    raw_path = ensure_raw_data()
+    raw_path = download_raw_data_if_missing()
     sha256 = verify_sha256(raw_path)
-    df_clean, clean_stats = load_and_clean_data(raw_path)
-    split_stats = split_and_save(df_clean)
+    clean_df, cleaning_report = load_and_clean_data(raw_path)
+    split_report = split_dev_test_and_save(clean_df)
 
     print(f"SHA-256: {sha256}")
-    print(f"Limpeza: {clean_stats}")
-    print(f"Divisão: {split_stats}")
-    print(f"Domínio salvo em: {PROCESSED_DIR / DOMAIN_FILENAME}")
+    print(f"Limpeza: {cleaning_report}")
+    print(f"Divisão: {split_report}")
+    print(f"Faixas salvas em: {PROCESSED_DIR / FEATURE_RANGES_FILENAME}")

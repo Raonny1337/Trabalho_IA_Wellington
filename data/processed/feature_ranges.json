@@ -1,7 +1,7 @@
 {
-  "fonte": "train_dev.csv (80% de desenvolvimento)",
-  "n_registros": 341,
-  "atributos": {
+  "source": "dev.csv (80% de desenvolvimento)",
+  "n_rows": 341,
+  "features": {
     "X1 transaction date": {
       "min": 2012.6666667,
       "max": 2013.5833333
@@ -27,9 +27,9 @@
       "max": 121.56627
     }
   },
-  "alvo": {
-    "coluna": "Y house price of unit area",
-    "unidade": "10.000 NTD por Ping",
+  "target": {
+    "column": "Y house price of unit area",
+    "unit": "10.000 NTD por Ping",
     "min": 7.6,
     "max": 117.5
   }
