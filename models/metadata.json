@@ -1,0 +1,248 @@
+{
+  "schema_version": 1,
+  "created_at_utc": "2026-12-04T13:43:02+00:00",
+  "problem": "Estimador de preços de imóveis (questão 9): regressão do preço por unidade de área",
+  "target": {
+    "column": "Y house price of unit area",
+    "label": "Preço por unidade de área (10.000 NTD por Ping)",
+    "unit": "10.000 NTD por Ping",
+    "scale": "original (sem transformação do alvo)"
+  },
+  "features": [
+    "X1 transaction date",
+    "X2 house age",
+    "X3 distance to the nearest MRT station",
+    "X4 number of convenience stores",
+    "X5 latitude",
+    "X6 longitude"
+  ],
+  "feature_labels_pt": {
+    "X1 transaction date": "Data da transação (ano + mês/12)",
+    "X2 house age": "Idade do imóvel (anos)",
+    "X3 distance to the nearest MRT station": "Distância até a estação de metrô (m)",
+    "X4 number of convenience stores": "Lojas de conveniência próximas (quantidade)",
+    "X5 latitude": "Latitude (graus)",
+    "X6 longitude": "Longitude (graus)"
+  },
+  "date_encoding": "X1 = ano + mês/12 (dezembro/2012 = 2013.0)",
+  "feature_ranges": {
+    "source": "dev.csv (80% de desenvolvimento)",
+    "n_rows": 341,
+    "features": {
+      "X1 transaction date": {
+        "min": 2012.6666667,
+        "max": 2013.5833333
+      },
+      "X2 house age": {
+        "min": 0.0,
+        "max": 43.8
+      },
+      "X3 distance to the nearest MRT station": {
+        "min": 23.38284,
+        "max": 6488.021
+      },
+      "X4 number of convenience stores": {
+        "min": 0.0,
+        "max": 10.0
+      },
+      "X5 latitude": {
+        "min": 24.93207,
+        "max": 25.01459
+      },
+      "X6 longitude": {
+        "min": 121.47353,
+        "max": 121.56627
+      }
+    },
+    "target": {
+      "column": "Y house price of unit area",
+      "unit": "10.000 NTD por Ping",
+      "min": 7.6,
+      "max": 117.5
+    }
+  },
+  "protocol": {
+    "split": "GroupShuffleSplit, test_size=0.2, random_state=42, grupo = (latitude, longitude)",
+    "cv": "GroupKFold(n_splits=5) no desenvolvimento, grupo = (latitude, longitude)",
+    "seed": 42,
+    "scoring": {
+      "mae": "neg_mean_absolute_error",
+      "rmse": "neg_root_mean_squared_error",
+      "r2": "r2"
+    },
+    "selection_metric": "rmse",
+    "selection_rule": "menor RMSE médio na validação cruzada; o teste não participa da seleção",
+    "final_fit": "melhor configuração reajustada no desenvolvimento completo (sem o teste)",
+    "test_evaluations": "uma única avaliação por modelo, após a seleção"
+  },
+  "data": {
+    "source": "UCI Real Estate Valuation (id 477), CC BY 4.0",
+    "raw_file": "Real estate valuation data set.xlsx",
+    "raw_sha256": "597d72fcc6c0539e6035a033ddb387db48fff3fb1f3c98fee31fe081c64a9059",
+    "dev_file": "dev.csv",
+    "dev_sha256": "635b76c5abb935a075f78f8116c9b12587b01f02af04844fb1f7f611431dcb62",
+    "dev_rows": 341,
+    "dev_groups": 207,
+    "test_file": "test.csv",
+    "test_sha256": "91b9332c931f988e6948f946dfa8085a13025a7297d98d3c2e955c434d797e18",
+    "test_rows": 73,
+    "test_groups": 52
+  },
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "scikit_learn": "1.9.1",
+    "pandas": "3.0.5",
+    "numpy": "2.5.3",
+    "joblib": "1.6.0",
+    "git_commit": null
+  },
+  "selected_model": "tree",
+  "models": {
+    "baseline": {
+      "label": "Baseline (média do treino)",
+      "description": "Prevê sempre a média do alvo no treino. Referência mínima: qualquer modelo útil precisa ganhar dela.",
+      "file": "baseline.joblib",
+      "sha256": "7918a2922394b113c53d0006af3c0aa2163e225fa6af51dc799c0bf0e088cc69",
+      "model_version": "baseline-7918a292",
+      "pipeline_steps": [
+        "DummyRegressor"
+      ],
+      "estimator_class": "sklearn.dummy.DummyRegressor",
+      "param_grid": {},
+      "best_params": {},
+      "cv": {
+        "mae_mean": 10.58203325979221,
+        "mae_std": 1.828279858742966,
+        "rmse_mean": 13.321224964042596,
+        "rmse_std": 2.7795049016161206,
+        "r2_mean": -0.04432802210938593,
+        "r2_std": 0.04273854509764939
+      },
+      "test": {
+        "mae": 11.618768328445746,
+        "rmse": 14.1944095679286,
+        "r2": -0.05740112924020346
+      },
+      "search_seconds": 0.06320106200001874,
+      "refit_seconds": 0.0008022785186767578
+    },
+    "linear": {
+      "label": "Regressão linear",
+      "description": "Mínimos quadrados ordinários, sem penalidade. Não padroniza: a padronização não altera as previsões deste modelo.",
+      "file": "linear.joblib",
+      "sha256": "7d62bc4d8fc913dba81137f13d17f86d49c0e6b989b58448353930425ff10f7a",
+      "model_version": "linear-7d62bc4d",
+      "pipeline_steps": [
+        "LinearRegression"
+      ],
+      "estimator_class": "sklearn.linear_model._base.LinearRegression",
+      "param_grid": {},
+      "best_params": {},
+      "cv": {
+        "mae_mean": 6.489170601884721,
+        "mae_std": 0.6452355027129485,
+        "rmse_mean": 9.125759689435306,
+        "rmse_std": 1.864155871717869,
+        "r2_mean": 0.4956137991216735,
+        "r2_std": 0.10872829570321096
+      },
+      "test": {
+        "mae": 6.037338050727051,
+        "rmse": 7.921216266184165,
+        "r2": 0.6707021868824057
+      },
+      "search_seconds": 0.04620238399999721,
+      "refit_seconds": 0.0018701553344726562
+    },
+    "ridge": {
+      "label": "Ridge (L2)",
+      "description": "Regressão linear com penalidade L2. Como a penalidade depende da escala, os atributos são padronizados dentro do pipeline: a média e o desvio são aprendidos só no treino de cada parte da validação cruzada.",
+      "file": "ridge.joblib",
+      "sha256": "35ccf3b2a980df878a44f8e73f3242e3f01165e3e4bf04c88b61c704bb7e7d9c",
+      "model_version": "ridge-35ccf3b2",
+      "pipeline_steps": [
+        "StandardScaler",
+        "Ridge"
+      ],
+      "estimator_class": "sklearn.linear_model._ridge.Ridge",
+      "param_grid": {
+        "alpha": [
+          0.01,
+          0.1,
+          1.0,
+          10.0,
+          100.0,
+          1000.0
+        ]
+      },
+      "best_params": {
+        "alpha": 10.0
+      },
+      "cv": {
+        "mae_mean": 6.4815400709630975,
+        "mae_std": 0.6293885349009827,
+        "rmse_mean": 9.110776970885281,
+        "rmse_std": 1.8930630384568192,
+        "r2_mean": 0.498034683131507,
+        "r2_std": 0.10734082954144827
+      },
+      "test": {
+        "mae": 6.004052758032569,
+        "rmse": 7.88090597635331,
+        "r2": 0.6740451873947286
+      },
+      "search_seconds": 0.2675615230000119,
+      "refit_seconds": 0.0032074451446533203
+    },
+    "tree": {
+      "label": "Árvore de regressão",
+      "description": "Árvore de decisão para regressão. A profundidade máxima e o tamanho mínimo das folhas controlam o sobreajuste. Invariante à escala dos atributos.",
+      "file": "tree.joblib",
+      "sha256": "99d1eccce0afb1606b6b018351ef2405a51a2fb91446cd8d8ecb0a145a502a19",
+      "model_version": "tree-99d1eccc",
+      "pipeline_steps": [
+        "DecisionTreeRegressor"
+      ],
+      "estimator_class": "sklearn.tree._classes.DecisionTreeRegressor",
+      "param_grid": {
+        "max_depth": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          8,
+          10
+        ],
+        "min_samples_leaf": [
+          1,
+          5,
+          10,
+          15,
+          20
+        ]
+      },
+      "best_params": {
+        "max_depth": 4,
+        "min_samples_leaf": 10
+      },
+      "cv": {
+        "mae_mean": 6.158504905548878,
+        "mae_std": 1.0055315589529923,
+        "rmse_mean": 8.696962043776859,
+        "rmse_std": 2.3966824073555135,
+        "r2_mean": 0.5514900716563373,
+        "r2_std": 0.11394582880490577
+      },
+      "test": {
+        "mae": 5.8272407627877145,
+        "rmse": 7.255350003476457,
+        "r2": 0.723737561283609
+      },
+      "search_seconds": 1.1800931390000073,
+      "refit_seconds": 0.0021429061889648438
+    }
+  },
+  "disclaimer": "Estimativa estatística de preço por unidade de área para imóveis de Sindian (New Taipei, Taiwan), ago/2012-jul/2013. Não é avaliação imobiliária oficial, não prevê preços futuros nem de outras regiões e não é um intervalo de confiança."
+}
