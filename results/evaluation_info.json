@@ -1,0 +1,36 @@
+{
+  "created_at_utc": "2026-12-04T19:53:07+00:00",
+  "selected_model": "tree",
+  "model_versions": {
+    "baseline": "baseline-7918a292",
+    "linear": "linear-7d62bc4d",
+    "ridge": "ridge-35ccf3b2",
+    "tree": "tree-99d1eccc"
+  },
+  "test_file": "test.csv",
+  "test_sha256": "91b9332c931f988e6948f946dfa8085a13025a7297d98d3c2e955c434d797e18",
+  "test_rows": 73,
+  "split_seed": 42,
+  "training_seed": 42,
+  "randomness_in_evaluation": "nenhuma (só aplica modelos já treinados ao teste); resultado determinístico",
+  "error_convention": "erro = previsão - valor real (positivo = superestimou)",
+  "target_unit": "10.000 NTD por Ping",
+  "top_n_errors": 5,
+  "price_band_edges": [
+    0.0,
+    30.0,
+    40.0,
+    50.0,
+    null
+  ],
+  "price_band_rule": "faixa inclui o limite de baixo e exclui o de cima; usa o preço observado",
+  "evaluation_seconds": 0.596,
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "scikit_learn": "1.9.1",
+    "pandas": "3.0.5",
+    "numpy": "2.5.3",
+    "matplotlib": "3.11.2"
+  }
+}
