@@ -3,8 +3,8 @@ import pandas as pd
 import pytest
 
 from src import evaluate as E
-from src.data import load_and_clean_data, split_dev_test_and_save
-from src.train import train_all
+from src.data import carregar_e_limpar_dados, dividir_desenvolvimento_teste_e_salvar
+from src.train import treinar_todos_modelos
 
 
 @pytest.fixture(scope="module")
@@ -14,21 +14,21 @@ def execucao(tmp_path_factory):
     Assim, os testes não alteram as pastas models/ e results/ do projeto.
     """
     pasta_base = tmp_path_factory.mktemp("avaliacao")
-    dados_limpos, _ = load_and_clean_data()
+    dados_limpos, _ = carregar_e_limpar_dados()
     pasta_dados = pasta_base / "processed"
-    split_dev_test_and_save(dados_limpos, output_dir=pasta_dados)
+    dividir_desenvolvimento_teste_e_salvar(dados_limpos, pasta_saida=pasta_dados)
 
-    info_treino = train_all(
+    info_treino = treinar_todos_modelos(
         pasta_dados,
         pasta_base / "models",
         pasta_base / "results",
         verbose=False,
     )
-    resultados = E.evaluate_all(
+    resultados = E.avaliar_todos_os_modelos(
         pasta_dados,
         pasta_base / "models",
         pasta_base / "results",
-        verbose=False,
+        mostrar_detalhes=False,
     )
 
     return {
@@ -205,11 +205,11 @@ def test_mae_da_faixa_confere_com_o_calculo_manual(execucao):
 
 def test_avaliacao_produz_os_mesmos_resultados_quando_executada_novamente(execucao):
     """Executar a avaliação de novo, com os mesmos dados e modelos, deve dar o mesmo resultado."""
-    segunda_avaliacao = E.evaluate_all(
+    segunda_avaliacao = E.avaliar_todos_os_modelos(
         execucao["pasta_dados"],
         execucao["pasta_base"] / "models",
         execucao["pasta_base"] / "resultados_novamente",
-        verbose=False,
+        mostrar_detalhes=False,
     )
 
     pd.testing.assert_frame_equal(
@@ -235,9 +235,9 @@ def test_avaliacao_nao_aceita_arquivo_de_teste_diferente(execucao, tmp_path):
     arquivo_teste.write_text("\n".join(linhas[:-1]) + "\n")
 
     with pytest.raises(ValueError, match="test.csv diverge"):
-        E.evaluate_all(
+        E.avaliar_todos_os_modelos(
             outra_pasta_dados,
             execucao["pasta_base"] / "models",
             tmp_path / "results",
-            verbose=False,
+            mostrar_detalhes=False,
         )

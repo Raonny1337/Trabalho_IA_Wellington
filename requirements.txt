@@ -12,7 +12,7 @@ numpy==2.5.5
 openpyxl==3.1.5
 packaging==26.4
 pandas==3.1.2
-pillow==13.0.0.post1
+pillow==13.0.0
 pluggy==1.7.0
 Pygments==2.21.0
 pyparsing==3.3.3

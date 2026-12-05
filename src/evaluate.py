@@ -19,11 +19,11 @@ import sklearn
 
 from src import models as M
 from src.data import (
-    FEATURE_COLS,
-    PROCESSED_DIR,
-    RANDOM_STATE as SPLIT_SEED,
-    TEST_FILENAME,
-    load_test_set,
+    COLUNAS_ATRIBUTOS,
+    PASTA_DADOS_TRATADOS,
+    SEMENTE_DIVISAO,
+    ARQUIVO_TESTE,
+    carregar_conjunto_teste,
 )
 
 # --- Ajustes da avaliação ---
@@ -58,12 +58,12 @@ def calcular_hash_sem_diferenca_de_quebra(caminho):
     return hashlib.sha256(conteudo_arquivo).hexdigest()
 
 
-def carregar_modelos_treinados(pasta_modelos=M.MODELS_DIR):
+def carregar_modelos_treinados(pasta_modelos=M.PASTA_MODELOS):
     """Carrega os modelos salvos por src/train.py e suas informações de treinamento."""
-    informacoes_modelos = M.load_metadata(pasta_modelos)
+    informacoes_modelos = M.carregar_metadados(pasta_modelos)
     modelos_treinados = {}
     for nome_modelo in informacoes_modelos["models"]:
-        modelo_treinado, _ = M.load_pipeline(nome_modelo, pasta_modelos)  # também confere o SHA-256 do arquivo
+        modelo_treinado, _ = M.carregar_pipeline(nome_modelo, pasta_modelos)  # também confere o SHA-256 do arquivo
         modelos_treinados[nome_modelo] = modelo_treinado
     return modelos_treinados, informacoes_modelos
 
@@ -93,18 +93,18 @@ def calcular_erros(tabela_previsoes, nome_modelo):
 def criar_resumo_das_metricas(modelos_treinados, atributos_teste, precos_reais_teste, informacoes_modelos):
     """Monta uma linha por modelo, reunindo as métricas da validação e do teste."""
     modelo_selecionado = informacoes_modelos["selected_model"]
-    rmse_modelo_base = M.evaluate_regression(modelos_treinados["baseline"], atributos_teste, precos_reais_teste)["rmse"]
+    rmse_modelo_base = M.avaliar_regressao(modelos_treinados["baseline"], atributos_teste, precos_reais_teste)["rmse"]
 
     linhas_resultado = []
     for nome_modelo, modelo_treinado in modelos_treinados.items():
         dados_modelo = informacoes_modelos["models"][nome_modelo]
-        metricas_teste = M.evaluate_regression(modelo_treinado, atributos_teste, precos_reais_teste)  # usa as mesmas métricas calculadas durante o treinamento
+        metricas_teste = M.avaliar_regressao(modelo_treinado, atributos_teste, precos_reais_teste)  # usa as mesmas métricas calculadas durante o treinamento
         linhas_resultado.append(
             {
                 "model": nome_modelo,
                 "label": dados_modelo["label"],
                 "model_version": dados_modelo["model_version"],
-                "best_params": M.format_params(dados_modelo["best_params"]),
+                "best_params": M.formatar_parametros(dados_modelo["best_params"]),
                 "val_mae": dados_modelo["cv"]["mae_mean"],
                 "val_rmse": dados_modelo["cv"]["rmse_mean"],
                 "val_r2": dados_modelo["cv"]["r2_mean"],
@@ -129,7 +129,7 @@ def contar_atributos_fora_da_faixa(tabela_previsoes, limites_atributos):
     Usa a mesma regra do aviso de extrapolação mostrado na interface.
     """
     quantidade_fora_da_faixa = pd.Series(0, index=tabela_previsoes.index)
-    for coluna in FEATURE_COLS:
+    for coluna in COLUNAS_ATRIBUTOS:
         limite_inferior = limites_atributos["features"][coluna]["min"]
         limite_superior = limites_atributos["features"][coluna]["max"]
         quantidade_fora_da_faixa += ((tabela_previsoes[coluna] < limite_inferior) | (tabela_previsoes[coluna] > limite_superior)).astype(int)
@@ -140,7 +140,7 @@ def encontrar_maiores_erros(tabela_previsoes, nome_modelo, limites_atributos, qu
     """Encontra os imóveis em que o modelo teve os maiores erros absolutos."""
     nomes_modelos = listar_modelos(tabela_previsoes)
 
-    maiores_erros = tabela_previsoes[FEATURE_COLS + ["y_true"]].copy()
+    maiores_erros = tabela_previsoes[COLUNAS_ATRIBUTOS + ["y_true"]].copy()
     maiores_erros["y_pred"] = tabela_previsoes[f"pred_{nome_modelo}"]
     maiores_erros["error"] = calcular_erros(tabela_previsoes, nome_modelo)  # previsão - real
     maiores_erros["abs_error"] = maiores_erros["error"].abs()
@@ -297,11 +297,11 @@ def criar_registro_da_avaliacao(informacoes_modelos, quantidade_teste, hash_test
         "created_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "selected_model": informacoes_modelos["selected_model"],
         "model_versions": {name: dados_modelo["model_version"] for name, dados_modelo in informacoes_modelos["models"].items()},
-        "test_file": TEST_FILENAME,
+        "test_file": ARQUIVO_TESTE,
         "test_sha256": hash_teste,
         "test_rows": quantidade_teste,
-        "split_seed": SPLIT_SEED,
-        "training_seed": M.SEED,
+        "split_seed": SEMENTE_DIVISAO,
+        "training_seed": M.SEMENTE,
         "randomness_in_evaluation": "nenhuma (só aplica modelos já treinados ao teste); resultado determinístico",
         "error_convention": "erro = previsão - valor real (positivo = superestimou)",
         "target_unit": UNIDADE_DO_PRECO,
@@ -324,9 +324,9 @@ def criar_registro_da_avaliacao(informacoes_modelos, quantidade_teste, hash_test
 # Programa principal
 # ----------------------------------------------------------------------------
 def avaliar_todos_os_modelos(
-    pasta_dados_processados=PROCESSED_DIR,
-    pasta_modelos=M.MODELS_DIR,
-    pasta_resultados=M.RESULTS_DIR,
+    pasta_dados_processados=PASTA_DADOS_TRATADOS,
+    pasta_modelos=M.PASTA_MODELOS,
+    pasta_resultados=M.PASTA_RESULTADOS,
     mostrar_detalhes=True,
 ):
     """Faz a avaliação completa, salva os resultados e devolve as principais tabelas."""
@@ -336,11 +336,11 @@ def avaliar_todos_os_modelos(
     pasta_graficos.mkdir(parents=True, exist_ok=True)
 
     # --- Carrega o conjunto de teste e os modelos já treinados ---
-    atributos_teste, precos_reais_teste = load_test_set(pasta_dados_processados)
+    atributos_teste, precos_reais_teste = carregar_conjunto_teste(pasta_dados_processados)
     modelos_treinados, informacoes_modelos = carregar_modelos_treinados(pasta_modelos)
 
     # Confere se o arquivo de teste continua sendo o mesmo usado no treinamento.
-    hash_teste = calcular_hash_sem_diferenca_de_quebra(pasta_dados_processados / TEST_FILENAME)
+    hash_teste = calcular_hash_sem_diferenca_de_quebra(pasta_dados_processados / ARQUIVO_TESTE)
     if hash_teste != informacoes_modelos["data"]["test_sha256"]:
         raise ValueError("test.csv diverge do registrado em metadata.json. Rode `python src/train.py` de novo.")
 
