@@ -1,0 +1,11 @@
+## Persistência e verificação do sistema
+
+Uma estimativa precisa poder ser consultada depois que a sessão da interface termina. Para isso, a aplicação grava cada previsão em uma tabela SQLite no arquivo local `data/historico.sqlite3`. Após calcular o preço, a interface envia a `save_run` a data e a hora da execução, os seis atributos do imóvel, o valor previsto, a unidade, o nome e a versão do modelo. Os seis atributos são armazenados juntos em JSON. Na leitura, `list_runs` recompõe os campos e retorna primeiro as previsões mais recentes. Preservar a unidade e a versão em cada linha permite interpretar um resultado anterior mesmo que o modelo selecionado na interface mude.
+
+A integração foi verificada no WSL com Python 3.12. Após a instalação das dependências em um ambiente virtual, foram geradas previsões pela interface e observados os registros na aba Histórico. O teste automatizado de persistência usou um banco temporário inicialmente vazio. A rotina gravou um registro conhecido e outra conexão leu a mesma linha. A comparação do registro completo verificou tanto os atributos de entrada quanto o preço, a unidade e a identificação do modelo.
+
+Os testes de inferência exercitaram duas situações que exigem respostas diferentes do sistema. Idade, distância ou quantidade de lojas negativas produziram erro no campo correspondente. Uma distância um metro acima do máximo observado no desenvolvimento produziu uma estimativa acompanhada de alerta de extrapolação. Outro teste acrescentou o identificador administrativo `No` à entrada e verificou que a resposta permanecia idêntica. A suíte de modelagem também verificou a repetibilidade da previsão para a mesma entrada e o mesmo modelo.
+
+Em 5 de dezembro de 2026, a suíte completa terminou com **50 testes aprovados em 39,16 segundos**. Esse resultado documenta a execução dos comportamentos verificados. A qualidade preditiva dos modelos é avaliada separadamente pelas métricas no conjunto de teste.
+
+**Contribuição individual — João Kauê.** Implementou a persistência e a exportação do histórico, acrescentou testes de aceitação e verificou a instalação e o funcionamento da aplicação no WSL. Durante a integração, corrigiu a versão de Pillow no arquivo de dependências e atualizou as referências da avaliação às funções e constantes usadas nos módulos de dados, treinamento e modelagem.
