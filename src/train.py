@@ -240,14 +240,13 @@ def treinar_todos_modelos(
 
 
 def executar_programa(argumentos_cli: Optional[list[str]] = None) -> None:
-    analisador_argumentos = argparse.ArgumentParser(descricao="Treina e compara os modelos de regressão.")
+    analisador_argumentos = argparse.ArgumentParser(description="Treina e compara os modelos de regressão.")
     analisador_argumentos.add_argument("--processed-dir", type=Path, default=PASTA_DADOS_TRATADOS, help="pasta com dev.csv/test.csv")
     analisador_argumentos.add_argument("--models-dir", type=Path, default=M.PASTA_MODELOS, help="saída dos pipelines e metadata.json")
     analisador_argumentos.add_argument("--results-dir", type=Path, default=M.PASTA_RESULTADOS, help="saída das tabelas CSV")
     analisador_argumentos.add_argument("--n-jobs", type=int, default=None, help="paralelismo do grid search")
-    argumentos = analisador_argumentos.parse_args(argumentos_cli)
-    treinar_todos_modelos(argumentos.pasta_dados_tratados, argumentos.pasta_modelos, argumentos.pasta_resultados, trabalhos_paralelos=argumentos.trabalhos_paralelos)
-
+    argumentos = analisador_argumentos.parse_args(argumentos_cli)   
+    treinar_todos_modelos(argumentos.processed_dir, argumentos.models_dir, argumentos.results_dir, trabalhos_paralelos=argumentos.n_jobs)
 
 if __name__ == "__main__":
     executar_programa()
