@@ -14,9 +14,11 @@ Uso (a partir de qualquer pasta):
     python src/train.py
     python -m src.train --help
 """
+
 from __future__ import annotations
 
 import argparse
+import hashlib
 import platform
 import subprocess
 import sys
@@ -59,6 +61,9 @@ AVISO_LIMITACAO = (
     "nem de outras regiões e não é um intervalo de confiança."
 )
 
+def calcular_hash_sem_diferenca_de_quebra(caminho: Path) -> str:
+    """SHA-256 que ignora a diferença de quebra de linha (CRLF no Windows, LF no Linux)."""
+    return hashlib.sha256(Path(caminho).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 def obter_commit_git() -> Optional[str]:
     try:
@@ -88,11 +93,11 @@ def obter_informacoes_dados(pasta_dados_tratados: Path, n_dev: int, n_test: int,
         "raw_file": ARQUIVO_ORIGINAL.name,
         "raw_sha256": M.calcular_hash_arquivo(ARQUIVO_ORIGINAL) if ARQUIVO_ORIGINAL.exists() else None,
         "dev_file": ARQUIVO_DESENVOLVIMENTO,
-        "dev_sha256": M.calcular_hash_arquivo(pasta_dados_tratados / ARQUIVO_DESENVOLVIMENTO),
+        "dev_sha256": calcular_hash_sem_diferenca_de_quebra(pasta_dados_tratados / ARQUIVO_DESENVOLVIMENTO),
         "dev_rows": n_dev,
         "dev_groups": int(dev_groups.nunique()),
         "test_file": ARQUIVO_TESTE,
-        "test_sha256": M.calcular_hash_arquivo(pasta_dados_tratados / ARQUIVO_TESTE),
+        "test_sha256": calcular_hash_sem_diferenca_de_quebra(pasta_dados_tratados / ARQUIVO_TESTE),
         "test_rows": n_test,
         "test_groups": int(test_groups.nunique()),
     }
