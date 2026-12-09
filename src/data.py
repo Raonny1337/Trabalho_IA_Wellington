@@ -1,10 +1,8 @@
-"""Preparação dos dados: Real Estate Valuation (UCI id 477).
+"""Arquivo que serve para a preparação dos dados: Real Estate Valuation (UCI id 477).
 
-Fluxo: obter/verificar o arquivo bruto -> validar e limpar -> dividir em
+fluxo: obter e verificar o arquivo bruto -> validar e limpar -> dividir em
 conjunto de desenvolvimento (80%) e conjunto de teste (20%) sem separar imóveis
 da mesma coordenada -> salvar CSVs e as faixas de valores observadas.
-
-Uso (a partir de qualquer pasta):  python src/data.py
 """
 from __future__ import annotations
 
@@ -19,7 +17,7 @@ from typing import Optional
 import pandas as pd
 from sklearn.model_selection import GroupShuffleSplit
 
-# Aqui ficam os caminhos principais do projeto, sempre a partir da pasta raiz.
+# Aqui vão ficar os caminhos principais do projeto, sempre a partir da pasta raiz.
 PASTA_RAIZ = Path(__file__).resolve().parents[1]
 PASTA_DADOS_ORIGINAIS = PASTA_RAIZ / "data" / "raw"
 PASTA_DADOS_TRATADOS = PASTA_RAIZ / "data" / "processed"
@@ -32,7 +30,7 @@ ENDERECO_BASE_UCI = "https://archive.ics.uci.edu/static/public/477/real+estate+v
 HASH_ESPERADO: Optional[str] = "597d72fcc6c0539e6035a033ddb387db48fff3fb1f3c98fee31fe081c64a9059"
 
 # Nomes das colunas que vamos usar na base.
-COLUNA_ALVO = "Y house price of unit area"  # 10.000 NTD por Ping
+COLUNA_ALVO = "Y house price of unit area"  
 COLUNA_DATA = "X1 transaction date"
 COLUNA_IDADE = "X2 house age"
 COLUNA_DISTANCIA = "X3 distance to the nearest MRT station"
