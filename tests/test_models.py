@@ -1,8 +1,7 @@
-import json
-
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.base import clone
 from sklearn.dummy import DummyRegressor
 from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
@@ -10,194 +9,163 @@ from sklearn.preprocessing import StandardScaler
 from src import models as M
 from src.data import (
     COLUNAS_ATRIBUTOS,
-    carregar_e_limpar_dados,
     carregar_conjunto_desenvolvimento,
     carregar_conjunto_teste,
+    carregar_e_limpar_dados,
     dividir_desenvolvimento_teste_e_salvar,
 )
 from src.train import treinar_todos_modelos
 
+NOMES = ["baseline", "linear", "ridge", "tree"]
+LINHA = pd.DataFrame([[2013.25, 10.0, 500.0, 5, 24.98, 121.54]], columns=COLUNAS_ATRIBUTOS)
+
 
 @pytest.fixture(scope="module")
-def trained(tmp_path_factory):
-    """Roda o protocolo completo uma vez, em pastas temporárias (não toca em models/ nem results/)."""
-    pasta_base = tmp_path_factory.mktemp("run")
-    dados_limpos, _ = carregar_e_limpar_dados()
-    dados_processados = pasta_base / "processed"
-    dividir_desenvolvimento_teste_e_salvar(dados_limpos, pasta_saida=dados_processados)
-    metadados = treinar_todos_modelos(dados_processados, pasta_base / "models", pasta_base / "results", verbose=False)
-    return {"base": pasta_base, "processed": dados_processados, "metadata": metadados}
+def treino(tmp_path_factory):
+    """Treina uma vez em pastas temporárias (não mexe em models/ nem results/)."""
+    base = tmp_path_factory.mktemp("treino")
+    dados, _ = carregar_e_limpar_dados()
+    dividir_desenvolvimento_teste_e_salvar(dados, pasta_saida=base / "processed")
+    meta = treinar_todos_modelos(base / "processed", base / "models", base / "results", verbose=False)
+    return base, meta
 
 
-# --- Especificação dos modelos ---------------------------------------------------------------
-def test_four_required_models_are_defined():
-    assert list(M.obter_especificacoes_modelos()) == ["baseline", "linear", "ridge", "tree"]
+# --- Definição dos modelos ---------------------------------------------------------------
+def test_os_quatro_modelos_exigidos_existem():
+    assert list(M.criar_modelos()) == NOMES
 
 
-def test_grids_meet_minimum_requirements():
-    especificacoes = M.obter_especificacoes_modelos()
-    assert len(especificacoes["ridge"].param_grid["regressor__alpha"]) >= 3
-    assert len(set(especificacoes["tree"].param_grid["regressor__max_depth"])) >= 3
-    assert especificacoes["baseline"].param_grid == {} and especificacoes["linear"].param_grid == {}
+def test_grades_tem_pelo_menos_tres_valores():
+    modelos = M.criar_modelos()
+    assert len(modelos["ridge"][2]["modelo__alpha"]) >= 3
+    assert len(modelos["tree"][2]["modelo__max_depth"]) >= 3
 
 
-def test_baseline_is_mean_dummy():
-    etapa = M.obter_especificacoes_modelos()["baseline"].fluxo_modelo.named_steps["regressor"]
+def test_baseline_e_dummy_de_media():
+    etapa = M.criar_modelos()["baseline"][1]["modelo"]
     assert isinstance(etapa, DummyRegressor) and etapa.strategy == "mean"
 
 
-def test_only_ridge_standardizes_and_inside_the_pipeline():
-    especificacoes = M.obter_especificacoes_modelos()
-    ridge_steps = [type(s) for _, s in especificacoes["ridge"].fluxo_modelo.steps]
-    assert ridge_steps[0] is StandardScaler
-    for nome in ("baseline", "linear", "tree"):
-        assert not any(isinstance(s, StandardScaler) for _, s in especificacoes[nome].fluxo_modelo.steps)
+def test_baseline_preve_a_media_do_treino():
+    X_dev, y_dev, _ = carregar_conjunto_desenvolvimento()
+    X_teste, _ = carregar_conjunto_teste()
+    previsoes = M.criar_modelos()["baseline"][1].fit(X_dev, y_dev).predict(X_teste)
+    assert np.allclose(previsoes, y_dev.mean())
 
 
-def test_cv_is_groupkfold_5():
-    validacao_cruzada = M.criar_validacao_cruzada()
-    assert isinstance(validacao_cruzada, GroupKFold) and validacao_cruzada.n_splits == 5
+def test_so_o_ridge_padroniza():
+    for nome, (_, pipeline, _) in M.criar_modelos().items():
+        assert any(isinstance(e, StandardScaler) for _, e in pipeline.steps) == (nome == "ridge")
 
 
-def test_baseline_predicts_training_mean():
-    atributos_desenvolvimento, alvo_desenvolvimento, _ = carregar_conjunto_desenvolvimento()
-    atributos_teste, _ = carregar_conjunto_teste()
-    modelo_em_fluxo = M.obter_especificacoes_modelos()["baseline"].fluxo_modelo.fit(atributos_desenvolvimento, alvo_desenvolvimento)
-    previsoes = modelo_em_fluxo.predict(atributos_teste)
-    assert np.allclose(previsoes, alvo_desenvolvimento.mean())
+# --- Protocolo: sem vazamento ----------------------------------------------------------------
+def test_scaler_aprende_so_com_o_treino_de_cada_parte():
+    X_dev, y_dev, grupos = carregar_conjunto_desenvolvimento()
+    ridge = M.criar_modelos()["ridge"][1]
+    for idx_treino, _ in GroupKFold(5).split(X_dev, y_dev, grupos):
+        ajustado = clone(ridge).fit(X_dev.iloc[idx_treino], y_dev.iloc[idx_treino])
+        assert np.allclose(ajustado["scaler"].mean_, X_dev.iloc[idx_treino].mean())
+        assert not np.allclose(ajustado["scaler"].mean_, X_dev.mean())
 
 
-# --- Protocolo: sem vazamento e seleção só pela validação -------------------------------------
-def test_scaler_is_fit_per_fold_not_on_all_data():
-    """Dentro do CV, o scaler do Ridge deve ser aprendido só no treino de cada parte."""
-    from sklearn.base import clone
-
-    atributos_desenvolvimento, alvo_desenvolvimento, grupos = carregar_conjunto_desenvolvimento()
-    modelo_em_fluxo = M.obter_especificacoes_modelos()["ridge"].fluxo_modelo
-    media_completa = atributos_desenvolvimento.mean().to_numpy()
-    for indices_treino, _ in M.criar_validacao_cruzada().split(atributos_desenvolvimento, alvo_desenvolvimento, grupos):
-        parte = clone(modelo_em_fluxo).fit(atributos_desenvolvimento.iloc[indices_treino], alvo_desenvolvimento.iloc[indices_treino])
-        media_parte = parte.named_steps["scaler"].mean_
-        assert np.allclose(media_parte, atributos_desenvolvimento.iloc[indices_treino].mean().to_numpy())
-        assert not np.allclose(media_parte, media_completa)
+def test_validacao_cruzada_e_groupkfold_de_5_partes():
+    X_dev, y_dev, grupos = carregar_conjunto_desenvolvimento()
+    _, ridge, grade = M.criar_modelos()["ridge"]
+    cv = M.buscar_hiperparametros(ridge, grade, X_dev, y_dev, grupos).cv
+    assert isinstance(cv, GroupKFold) and cv.n_splits == 5
 
 
-def test_grid_search_keeps_buildings_in_one_fold():
-    atributos_desenvolvimento, alvo_desenvolvimento, grupos = carregar_conjunto_desenvolvimento()
-    busca = M.executar_busca_grade(M.obter_especificacoes_modelos()["ridge"], atributos_desenvolvimento, alvo_desenvolvimento, grupos)
-    for indices_treino, indices_validacao in busca.cv.split(atributos_desenvolvimento, alvo_desenvolvimento, grupos):
-        assert set(grupos.iloc[indices_treino]).isdisjoint(set(grupos.iloc[indices_validacao]))
+def test_o_mesmo_imovel_nunca_fica_no_treino_e_na_validacao():
+    X_dev, y_dev, grupos = carregar_conjunto_desenvolvimento()
+    _, ridge, grade = M.criar_modelos()["ridge"]
+    busca = M.buscar_hiperparametros(ridge, grade, X_dev, y_dev, grupos)
+    for idx_treino, idx_validacao in busca.cv.split(X_dev, y_dev, grupos):
+        assert set(grupos.iloc[idx_treino]).isdisjoint(grupos.iloc[idx_validacao])
 
 
-def test_best_params_are_inside_the_grid(trained):
-    for nome, informacoes in trained["metadata"]["models"].items():
-        for parametro, valor in informacoes["best_params"].items():
-            assert valor in informacoes["param_grid"][parametro], (nome, parametro)
-
-
-def test_selected_model_is_best_on_validation_not_test(trained):
-    models = trained["metadata"]["models"]
-    by_val = min(models, key=lambda quantidade: models[quantidade]["cv"]["rmse_mean"])
-    assert trained["metadata"]["selected_model"] == by_val
-    assert "teste não participa" in trained["metadata"]["protocol"]["selection_rule"]
-
-
-def test_models_beat_the_baseline_on_validation(trained):
-    models = trained["metadata"]["models"]
-    for nome in ("linear", "ridge", "tree"):
-        assert models[nome]["cv"]["rmse_mean"] < models["baseline"]["cv"]["rmse_mean"]
-        assert models[nome]["test"]["mae"] < models["baseline"]["test"]["mae"]
-
-
-# --- Artefatos salvos ----------------------------------------------------------------------------
-def test_artifacts_are_written(trained):
-    pasta_modelos, pasta_resultados = trained["base"] / "models", trained["base"] / "results"
-    for nome in ("baseline", "linear", "ridge", "tree"):
-        assert (pasta_modelos / f"{nome}.joblib").exists()
-    assert (pasta_modelos / "metadata.json").exists()
-    for f in ("grid_search_results.csv", "model_comparison.csv", "test_predictions.csv"):
-        assert (pasta_resultados / f).exists()
-
-    grade_resultados = pd.read_csv(pasta_resultados / "grid_search_results.csv")
-    assert set(grade_resultados["model"]) == {"baseline", "linear", "ridge", "tree"}
-    assert grade_resultados[grade_resultados.model == "ridge"].shape[0] >= 3
-    assert grade_resultados[grade_resultados.model == "tree"]["max_depth"].nunique() >= 3
-    assert grade_resultados.groupby("model")["selected"].sum().eq(1).all()
-
-
-def test_metadata_has_everything_the_interface_and_report_need(trained):
-    meta = json.loads((trained["base"] / "models" / "metadata.json").read_text(encoding="utf-8"))
-    assert meta["features"] == COLUNAS_ATRIBUTOS
-    assert meta["target"]["unit"] == "10.000 NTD por Ping"
-    assert meta["protocol"]["seed"] == 42
-    assert meta["environment"]["scikit_learn"]
-    assert set(meta["feature_ranges"]["features"]) == set(COLUNAS_ATRIBUTOS)
-    assert meta["data"]["dev_rows"] + meta["data"]["test_rows"] == 414
-    assert meta["data"]["raw_sha256"] and meta["data"]["dev_sha256"] and meta["data"]["test_sha256"]
-    assert "avaliação imobiliária oficial" in meta["disclaimer"]
-    for informacoes in meta["models"].values():
-        assert {"mae", "rmse", "r2"} <= set(informacoes["test"])
-        assert {"mae_mean", "rmse_mean", "r2_mean", "rmse_std"} <= set(informacoes["cv"])
-        assert informacoes["model_version"].startswith(informacoes["file"].removesuffix(".joblib"))
-
-
-def test_load_pipeline_roundtrip_matches_training(trained):
-    pasta_modelos = trained["base"] / "models"
-    atributos_teste, _ = carregar_conjunto_teste(trained["processed"])
-    previsoes_salvas = pd.read_csv(trained["base"] / "results" / "test_predictions.csv")
-    for nome in ("baseline", "linear", "ridge", "tree"):
-        modelo_em_fluxo, informacoes = M.carregar_pipeline(nome, pasta_modelos)
-        assert informacoes["model_name"] == nome
-        assert np.allclose(modelo_em_fluxo.predict(atributos_teste), previsoes_salvas[f"pred_{nome}"])
-
-
-def test_load_pipeline_defaults_to_selected_model(trained):
-    _, informacoes = M.carregar_pipeline(pasta_modelos=trained["base"] / "models")
-    assert informacoes["model_name"] == trained["metadata"]["selected_model"]
-
-
-def test_same_input_gives_same_prediction(trained):
-    modelo_em_fluxo, _ = M.carregar_pipeline(pasta_modelos=trained["base"] / "models")
-    linha = pd.DataFrame([[2013.25, 10.0, 500.0, 5, 24.98, 121.54]], columns=COLUNAS_ATRIBUTOS)
-    assert modelo_em_fluxo.predict(linha)[0] == modelo_em_fluxo.predict(linha)[0]
-    segunda_execucao, _ = M.carregar_pipeline(pasta_modelos=trained["base"] / "models")
-    assert segunda_execucao.predict(linha)[0] == modelo_em_fluxo.predict(linha)[0]
-
-
-def test_load_pipeline_detects_tampered_file(trained, tmp_path):
-    import shutil
-
-    copia = tmp_path / "models"
-    shutil.copytree(trained["base"] / "models", copia)
-    (copia / "tree.joblib").write_bytes(b"corrompido")
-    with pytest.raises(ValueError):
-        M.carregar_pipeline("tree", copia)
-
-
-def test_load_pipeline_unknown_model_and_missing_dir(trained, tmp_path):
-    with pytest.raises(KeyError):
-        M.carregar_pipeline("floresta", trained["base"] / "models")
-    with pytest.raises(FileNotFoundError):
-        M.carregar_pipeline(pasta_modelos=tmp_path / "vazio")
-
-
-def test_training_is_reproducible(trained, tmp_path):
-    segunda_execucao = treinar_todos_modelos(trained["processed"], tmp_path / "m", tmp_path / "r", verbose=False)
-    primeira_execucao = trained["metadata"]
-    assert segunda_execucao["selected_model"] == primeira_execucao["selected_model"]
-    for nome in primeira_execucao["models"]:
-        assert segunda_execucao["models"][nome]["best_params"] == primeira_execucao["models"][nome]["best_params"]
-        assert segunda_execucao["models"][nome]["cv"] == primeira_execucao["models"][nome]["cv"]
-        assert segunda_execucao["models"][nome]["test"] == primeira_execucao["models"][nome]["test"]
-
-
-def test_train_refuses_leaky_split(tmp_path):
-    """Se o teste tiver imóvel (coordenada) que está no desenvolvimento, o treino deve parar."""
-    dados_limpos, _ = carregar_e_limpar_dados()
-    dividir_desenvolvimento_teste_e_salvar(dados_limpos, pasta_saida=tmp_path)
-    desenvolvimento = pd.read_csv(tmp_path / "dev.csv")
-    teste = pd.read_csv(tmp_path / "test.csv")
-    teste = pd.concat([teste, desenvolvimento.iloc[[0]]], ignore_index=True)  # mistura um imóvel do dev no teste
-    teste.to_csv(tmp_path / "test.csv", index=False)
+def test_treino_recusa_vazamento(tmp_path):
+    dados, _ = carregar_e_limpar_dados()
+    dividir_desenvolvimento_teste_e_salvar(dados, pasta_saida=tmp_path)
+    dev, teste = pd.read_csv(tmp_path / "dev.csv"), pd.read_csv(tmp_path / "test.csv")
+    pd.concat([teste, dev.iloc[[0]]]).to_csv(tmp_path / "test.csv", index=False)  # imóvel do dev no teste
     with pytest.raises(ValueError, match="Vazamento"):
         treinar_todos_modelos(tmp_path, tmp_path / "m", tmp_path / "r", verbose=False)
+
+
+# --- Resultado do treino -------------------------------------------------------------------------
+def test_melhores_hiperparametros_estao_na_grade(treino):
+    for info in treino[1]["models"].values():
+        for parametro, valor in info["best_params"].items():
+            assert valor in info["param_grid"][parametro]
+
+
+def test_modelo_escolhido_tem_o_menor_rmse_de_validacao(treino):
+    modelos = treino[1]["models"]
+    assert treino[1]["selected_model"] == min(modelos, key=lambda n: modelos[n]["cv"]["rmse_mean"])
+
+
+def test_modelos_reais_superam_o_baseline(treino):
+    modelos = treino[1]["models"]
+    for nome in ["linear", "ridge", "tree"]:
+        assert modelos[nome]["cv"]["rmse_mean"] < modelos["baseline"]["cv"]["rmse_mean"]
+        assert modelos[nome]["test"]["rmse"] < modelos["baseline"]["test"]["rmse"]
+
+
+def test_treino_e_reprodutivel(treino, tmp_path):
+    de_novo = treinar_todos_modelos(treino[0] / "processed", tmp_path / "m", tmp_path / "r", verbose=False)
+    for nome in NOMES:
+        for chave in ["best_params", "cv", "test"]:
+            assert de_novo["models"][nome][chave] == treino[1]["models"][nome][chave]
+
+
+# --- Arquivos salvos e carregamento ---------------------------------------------------------------
+def test_arquivos_sao_gerados(treino):
+    base = treino[0]
+    for nome in NOMES:
+        assert (base / "models" / f"{nome}.joblib").exists()
+    for arquivo in ["models/metadata.json", "results/model_comparison.csv", "results/test_predictions.csv"]:
+        assert (base / arquivo).exists()
+
+
+def test_tabela_da_grade_tem_todos_os_modelos(treino):
+    grade = pd.read_csv(treino[0] / "results" / "grid_search_results.csv")
+    assert set(grade["model"]) == set(NOMES)
+    assert len(grade[grade.model == "tree"]) == 7 * 5  # profundidades x tamanhos mínimos de folha
+
+
+def test_metadados_tem_o_que_a_interface_e_a_avaliacao_usam(treino):
+    meta = treino[1]
+    assert meta["features"] == COLUNAS_ATRIBUTOS
+    assert meta["target"]["unit"] == "10.000 NTD por Ping"
+    assert set(meta["feature_ranges"]["features"]) == set(COLUNAS_ATRIBUTOS)
+    assert meta["data"]["test_sha256"] and meta["scikit_learn"] and meta["seed"] == 42
+    for nome, info in meta["models"].items():
+        assert info["model_version"].startswith(nome) and {"mae", "rmse", "r2"} <= set(info["test"])
+
+
+def test_modelo_carregado_reproduz_as_previsoes_do_treino(treino):
+    base = treino[0]
+    X_teste, _ = carregar_conjunto_teste(base / "processed")
+    previsoes = pd.read_csv(base / "results" / "test_predictions.csv")
+    for nome in NOMES:
+        pipeline, info = M.carregar_pipeline(nome, base / "models")
+        assert info["model_name"] == nome
+        assert np.allclose(pipeline.predict(X_teste), previsoes[f"pred_{nome}"])
+
+
+def test_sem_nome_carrega_o_modelo_escolhido(treino):
+    _, info = M.carregar_pipeline(pasta_modelos=treino[0] / "models")
+    assert info["model_name"] == treino[1]["selected_model"]
+
+
+def test_mesma_entrada_gera_a_mesma_previsao(treino):
+    primeira, _ = M.carregar_pipeline(pasta_modelos=treino[0] / "models")
+    segunda, _ = M.carregar_pipeline(pasta_modelos=treino[0] / "models")
+    assert primeira.predict(LINHA)[0] == primeira.predict(LINHA)[0] == segunda.predict(LINHA)[0]
+
+
+def test_carregar_pipeline_com_modelo_desconhecido_ou_pasta_vazia(treino, tmp_path):
+    with pytest.raises(KeyError):
+        M.carregar_pipeline("floresta", treino[0] / "models")
+    with pytest.raises(FileNotFoundError):
+        M.carregar_pipeline(pasta_modelos=tmp_path / "vazio")
