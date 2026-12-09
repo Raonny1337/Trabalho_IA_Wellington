@@ -38,6 +38,14 @@ As decisões de projeto da interface foram conferidas por Natan:
 
 Instalei as dependências no Windows, executei a interface e verifiquei manualmente os casos principais.
 
+## Uso declarado por Raonny
+
+Raonny utilizou o ChatGPT (GPT) e o Claude (Anthropic) como ferramentas de apoio durante o desenvolvimento do projeto. As ferramentas auxiliaram na compreensão e implementação de trechos de código, além de esclarecer dúvidas relacionadas ao funcionamento do sistema e às tecnologias utilizadas.
+
+O uso foi mais frequente na elaboração e revisão dos arquivos Markdown e da documentação do projeto, incluindo a organização dos conteúdos, a melhoria da clareza dos textos e a adequação da escrita aos requisitos solicitados. Também foram utilizadas como apoio na elaboração e revisão do relatório, contribuindo para melhorar a estrutura, a coesão e a objetividade dos textos.
+
+As sugestões geradas pelas ferramentas foram analisadas e adaptadas conforme as necessidades do projeto.
+
 ## Uso declarado por André
 
 André utilizou o Claude (Anthropic) como ferramenta para implementar a etapa de modelagem, visto o conhecimento superficial na linguagem Pyhton e em aprendizado de máquina. Além disso, o Claude e o Gemini (Google) foram utilizados para tirar dúvidas sobre o trabalho e sobre a parte teórica. Eventuais erros ocorreram o Claude foi utilizado para que esses erros pudessem ser compreendidos e corrigidos.
