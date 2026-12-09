@@ -1,3 +1,5 @@
+# esse arquivo basicamente é responsável por verificar o desempenho dos modelos de LM após o treinamento
+
 import hashlib
 import json
 import platform
@@ -6,12 +8,12 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-if __package__ in (None, ""):  # permite rodar com `python src/evaluate.py`
+if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import matplotlib
 
-matplotlib.use("Agg")  # Assim os gráficos são salvos em arquivos, sem abrir janelas na tela.
+matplotlib.use("Agg") 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -26,16 +28,14 @@ from src.data import (
     carregar_conjunto_teste,
 )
 
-# --- Ajustes da avaliação ---
 QUANTIDADE_DE_MAIORES_ERROS = 5
 
-# Define os limites das faixas de preço (em 10.000 NTD por Ping). Cada faixa inclui o limite
-# inferior, mas não inclui o superior. Por exemplo, 30 entra na faixa "30 a 40".
-# Os limites foram definidos a partir dos quartis do conjunto de desenvolvimento (28,5 / 39 / 47),
-# com valores arredondados. O conjunto de teste não foi usado nessa escolha.
+# Define as faixas de preço, considerando o valor inicial e excluindo o final de cada faixa.
+# Por exemplo, um preço de 30 fica na faixa "30 a 40".
+# Os valores foram escolhidos com base nos quartis do conjunto de desenvolvimento (28,5 / 39 / 47)
+# e arredondados para facilitar a divisão. O conjunto de teste não foi utilizado nessa definição.
 LIMITES_DAS_FAIXAS_DE_PRECO = [0, 30, 40, 50, np.inf]
 
-# Cada modelo tem uma cor. A paleta também facilita a distinção para pessoas daltônicas.
 CORES_DOS_MODELOS = {
     "baseline": "#7F7F7F",
     "linear": "#0072B2",
@@ -44,10 +44,7 @@ CORES_DOS_MODELOS = {
 }
 UNIDADE_DO_PRECO = "10.000 NTD por Ping"
 
-
-# ----------------------------------------------------------------------------
-# 1) Previsões de todos os modelos no teste
-# ----------------------------------------------------------------------------
+# Previsões de todos os modelos no teste
 def calcular_hash_sem_diferenca_de_quebra(caminho):
     """Calcula o SHA-256 sem diferenciar quebras de linha do Windows e do Linux.
 
@@ -56,7 +53,6 @@ def calcular_hash_sem_diferenca_de_quebra(caminho):
     """
     conteudo_arquivo = Path(caminho).read_bytes().replace(b"\r\n", b"\n")
     return hashlib.sha256(conteudo_arquivo).hexdigest()
-
 
 def carregar_modelos_treinados(pasta_modelos=M.PASTA_MODELOS):
     """Carrega os modelos salvos por src/train.py e suas informações de treinamento."""
@@ -67,7 +63,6 @@ def carregar_modelos_treinados(pasta_modelos=M.PASTA_MODELOS):
         modelos_treinados[nome_modelo] = modelo_treinado
     return modelos_treinados, informacoes_modelos
 
-
 def criar_tabela_de_previsoes(atributos_teste, precos_reais_teste, modelos_treinados):
     """Monta uma tabela com os atributos, o preço real e a previsão de cada modelo."""
     tabela = atributos_teste.copy()
@@ -76,20 +71,15 @@ def criar_tabela_de_previsoes(atributos_teste, precos_reais_teste, modelos_trein
         tabela[f"pred_{nome_modelo}"] = modelo_treinado.predict(atributos_teste)
     return tabela
 
-
 def listar_modelos(tabela_previsoes):
     """Retorna os nomes dos modelos a partir das colunas de previsão."""
     return [coluna.removeprefix("pred_") for coluna in tabela_previsoes.columns if coluna.startswith("pred_")]
-
 
 def calcular_erros(tabela_previsoes, nome_modelo):
     """Calcula o erro de cada imóvel: preço previsto menos preço real."""
     return tabela_previsoes[f"pred_{nome_modelo}"] - tabela_previsoes["y_true"]
 
-
-# ----------------------------------------------------------------------------
-# 2) MAE, RMSE e R² no teste
-# ----------------------------------------------------------------------------
+# calcula a redução percentual do RMSE em relação ao modelo base; valores positivos indicam melhora
 def criar_resumo_das_metricas(modelos_treinados, atributos_teste, precos_reais_teste, informacoes_modelos):
     """Monta uma linha por modelo, reunindo as métricas da validação e do teste."""
     modelo_selecionado = informacoes_modelos["selected_model"]
@@ -119,10 +109,7 @@ def criar_resumo_das_metricas(modelos_treinados, atributos_teste, precos_reais_t
         )
     return pd.DataFrame(linhas_resultado)
 
-
-# ----------------------------------------------------------------------------
-# 3) Maiores erros absolutos
-# ----------------------------------------------------------------------------
+# Maiores erros absolutos
 def contar_atributos_fora_da_faixa(tabela_previsoes, limites_atributos):
     """Conta quantos atributos de cada imóvel estão fora dos limites vistos no conjunto de desenvolvimento.
 
@@ -134,7 +121,6 @@ def contar_atributos_fora_da_faixa(tabela_previsoes, limites_atributos):
         limite_superior = limites_atributos["features"][coluna]["max"]
         quantidade_fora_da_faixa += ((tabela_previsoes[coluna] < limite_inferior) | (tabela_previsoes[coluna] > limite_superior)).astype(int)
     return quantidade_fora_da_faixa
-
 
 def encontrar_maiores_erros(tabela_previsoes, nome_modelo, limites_atributos, quantidade_erros=QUANTIDADE_DE_MAIORES_ERROS):
     """Encontra os imóveis em que o modelo teve os maiores erros absolutos."""
@@ -160,10 +146,7 @@ def encontrar_maiores_erros(tabela_previsoes, nome_modelo, limites_atributos, qu
     maiores_erros.insert(0, "rank", range(1, len(maiores_erros) + 1))
     return maiores_erros
 
-
-# ----------------------------------------------------------------------------
-# 4) Erro por faixa de preço
-# ----------------------------------------------------------------------------
+# Erro por faixa de preço
 def criar_nomes_das_faixas(limites_faixas):
     """Cria nomes fáceis de entender para cada faixa de preço."""
     nomes_exibicao = []
@@ -174,11 +157,9 @@ def criar_nomes_das_faixas(limites_faixas):
             nomes_exibicao.append(f"{limite_inferior:g} a {limite_superior:g}")
     return nomes_exibicao
 
-
 def identificar_faixa_de_preco(y_true, limites_faixas=LIMITES_DAS_FAIXAS_DE_PRECO):
     """Identifica a faixa de cada imóvel usando seu preço real."""
     return pd.cut(y_true, bins=limites_faixas, labels=criar_nomes_das_faixas(limites_faixas), right=False)
-
 
 def calcular_erros_por_faixa(tabela_previsoes, limites_faixas=LIMITES_DAS_FAIXAS_DE_PRECO):
     """Calcula MAE, RMSE e viés de cada modelo em cada faixa, além da quantidade de imóveis."""
@@ -202,10 +183,7 @@ def calcular_erros_por_faixa(tabela_previsoes, limites_faixas=LIMITES_DAS_FAIXAS
             )
     return pd.DataFrame(linhas_resultado)
 
-
-# ----------------------------------------------------------------------------
-# 5) Gráficos
-# ----------------------------------------------------------------------------
+# Gráficos
 def gerar_graficos_de_todos_os_modelos(tabela_previsoes, metricas, nomes_exibicao, caminho_arquivo):
     """Compara os preços reais e previstos de todos os modelos, cada um em seu próprio gráfico."""
     nomes_modelos = listar_modelos(tabela_previsoes)
@@ -230,7 +208,6 @@ def gerar_graficos_de_todos_os_modelos(tabela_previsoes, metricas, nomes_exibica
     figura.tight_layout()
     figura.savefig(caminho_arquivo, dpi=200)
     plt.close(figura)
-
 
 def gerar_grafico_do_modelo_selecionado(tabela_previsoes, maiores_erros, nome_modelo, nome_exibicao, limites_faixas, caminho_arquivo):
     """Mostra as previsões do modelo escolhido e destaca seus maiores erros."""
@@ -262,7 +239,6 @@ def gerar_grafico_do_modelo_selecionado(tabela_previsoes, maiores_erros, nome_mo
     figura.savefig(caminho_arquivo, dpi=200)
     plt.close(figura)
 
-
 def gerar_grafico_de_erro_por_faixa(tabela_faixas, nomes_exibicao, limites_faixas, caminho_arquivo):
     """Compara o MAE dos modelos em cada faixa de preço e mostra quantos imóveis há em cada faixa."""
     nomes_faixas = criar_nomes_das_faixas(limites_faixas)
@@ -288,10 +264,7 @@ def gerar_grafico_de_erro_por_faixa(tabela_faixas, nomes_exibicao, limites_faixa
     figura.savefig(caminho_arquivo, dpi=200)
     plt.close(figura)
 
-
-# ----------------------------------------------------------------------------
-# 6) Registro do ambiente e das configurações
-# ----------------------------------------------------------------------------
+# Registro do ambiente e das configurações
 def criar_registro_da_avaliacao(informacoes_modelos, quantidade_teste, hash_teste, tempo_gasto, limites_faixas, quantidade_erros):
     return {
         "created_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -319,10 +292,7 @@ def criar_registro_da_avaliacao(informacoes_modelos, quantidade_teste, hash_test
         },
     }
 
-
-# ----------------------------------------------------------------------------
 # Programa principal
-# ----------------------------------------------------------------------------
 def avaliar_todos_os_modelos(
     pasta_dados_processados=PASTA_DADOS_TRATADOS,
     pasta_modelos=M.PASTA_MODELOS,
