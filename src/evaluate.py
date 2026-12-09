@@ -1,4 +1,4 @@
-# esse arquivo basicamente é responsável por verificar o desempenho dos modelos de LM após o treinamento
+# é o seguinte, esse arquivo basicamente é responsável por verificar o desempenho dos modelos de LM após o treinamento
 
 import hashlib
 import json
@@ -30,10 +30,10 @@ from src.data import (
 
 QUANTIDADE_DE_MAIORES_ERROS = 5
 
-# Define as faixas de preço, considerando o valor inicial e excluindo o final de cada faixa.
-# Por exemplo, um preço de 30 fica na faixa "30 a 40".
+# Define as faixas de preço, considerando o valor inicial e excluindo o final de cada faixa
+# Ex.: um preço de 30 fica na faixa "30 a 40"
 # Os valores foram escolhidos com base nos quartis do conjunto de desenvolvimento (28,5 / 39 / 47)
-# e arredondados para facilitar a divisão. O conjunto de teste não foi utilizado nessa definição.
+# e arredondados para facilitar a divisão. O conjunto de teste não foi utilizado nessa definição
 LIMITES_DAS_FAIXAS_DE_PRECO = [0, 30, 40, 50, np.inf]
 
 CORES_DOS_MODELOS = {
@@ -46,16 +46,12 @@ UNIDADE_DO_PRECO = "10.000 NTD por Ping"
 
 # Previsões de todos os modelos no teste
 def calcular_hash_sem_diferenca_de_quebra(caminho):
-    """Calcula o SHA-256 sem diferenciar quebras de linha do Windows e do Linux.
-
-    O hash de um mesmo CSV pode mudar dependendo do sistema operacional,
-    mesmo quando os dados são iguais. Por isso, esta conferência padroniza as quebras de linha antes de calcular o hash.
-    """
+   # Isso aqui calcula o SHA-256 (Hash) sem diferenciar quebras de linha do Windows e do Linux
     conteudo_arquivo = Path(caminho).read_bytes().replace(b"\r\n", b"\n")
     return hashlib.sha256(conteudo_arquivo).hexdigest()
 
 def carregar_modelos_treinados(pasta_modelos=M.PASTA_MODELOS):
-    """Carrega os modelos salvos por src/train.py e suas informações de treinamento."""
+    # Carrega os modelos salvos por src/train.py e suas informações de treinamento
     informacoes_modelos = M.carregar_metadados(pasta_modelos)
     modelos_treinados = {}
     for nome_modelo in informacoes_modelos["models"]:
@@ -64,7 +60,7 @@ def carregar_modelos_treinados(pasta_modelos=M.PASTA_MODELOS):
     return modelos_treinados, informacoes_modelos
 
 def criar_tabela_de_previsoes(atributos_teste, precos_reais_teste, modelos_treinados):
-    """Monta uma tabela com os atributos, o preço real e a previsão de cada modelo."""
+   # Isso monta uma tabela com os atributos, o preço real e a previsão de cada modelo
     tabela = atributos_teste.copy()
     tabela["y_true"] = precos_reais_teste.to_numpy()
     for nome_modelo, modelo_treinado in modelos_treinados.items():
@@ -72,11 +68,11 @@ def criar_tabela_de_previsoes(atributos_teste, precos_reais_teste, modelos_trein
     return tabela
 
 def listar_modelos(tabela_previsoes):
-    """Retorna os nomes dos modelos a partir das colunas de previsão."""
+    # basicamente retorna os nomes dos modelos a partir das colunas de previsão
     return [coluna.removeprefix("pred_") for coluna in tabela_previsoes.columns if coluna.startswith("pred_")]
 
 def calcular_erros(tabela_previsoes, nome_modelo):
-    """Calcula o erro de cada imóvel: preço previsto menos preço real."""
+    # Calcula o erro de cada imóvel, ou seja, preço previsto - preço real
     return tabela_previsoes[f"pred_{nome_modelo}"] - tabela_previsoes["y_true"]
 
 # calcula a redução percentual do RMSE em relação ao modelo base; valores positivos indicam melhora
@@ -111,10 +107,7 @@ def criar_resumo_das_metricas(modelos_treinados, atributos_teste, precos_reais_t
 
 # Maiores erros absolutos
 def contar_atributos_fora_da_faixa(tabela_previsoes, limites_atributos):
-    """Conta quantos atributos de cada imóvel estão fora dos limites vistos no conjunto de desenvolvimento.
-
-    Usa a mesma regra do aviso de extrapolação mostrado na interface.
-    """
+    # Conta quantos atributos de cada imóvel estão fora dos limites vistos no conjunto de desenvolvimento
     quantidade_fora_da_faixa = pd.Series(0, index=tabela_previsoes.index)
     for coluna in COLUNAS_ATRIBUTOS:
         limite_inferior = limites_atributos["features"][coluna]["min"]
@@ -123,17 +116,17 @@ def contar_atributos_fora_da_faixa(tabela_previsoes, limites_atributos):
     return quantidade_fora_da_faixa
 
 def encontrar_maiores_erros(tabela_previsoes, nome_modelo, limites_atributos, quantidade_erros=QUANTIDADE_DE_MAIORES_ERROS):
-    """Encontra os imóveis em que o modelo teve os maiores erros absolutos."""
+    # bem óbvio, encontra os imóveis em que o modelo teve os maiores erros absolutos
     nomes_modelos = listar_modelos(tabela_previsoes)
 
     maiores_erros = tabela_previsoes[COLUNAS_ATRIBUTOS + ["y_true"]].copy()
     maiores_erros["y_pred"] = tabela_previsoes[f"pred_{nome_modelo}"]
     maiores_erros["error"] = calcular_erros(tabela_previsoes, nome_modelo)  # previsão - real
     maiores_erros["abs_error"] = maiores_erros["error"].abs()
-    # Compara previsão e preço real diretamente para identificar se o modelo passou ou ficou abaixo do valor.
+    # Compara previsão e preço real diretamente para identificar se o modelo passou ou ficou abaixo do valor
     maiores_erros["direction"] = np.where(maiores_erros["y_pred"] > maiores_erros["y_true"], "superestimou", "subestimou")
 
-    # Também registra os erros dos outros modelos nesses imóveis, para facilitar a comparação.
+    # Tmb registra os erros dos outros modelos nesses imóveis, para facilitar a comparação
     for outro_modelo in nomes_modelos:
         if outro_modelo != nome_modelo:
             maiores_erros[f"abs_error_{outro_modelo}"] = calcular_erros(tabela_previsoes, outro_modelo).abs()
@@ -224,7 +217,7 @@ def gerar_grafico_do_modelo_selecionado(tabela_previsoes, maiores_erros, nome_mo
                     textcoords="offset points", xytext=(8, 6), fontsize=11, fontweight="bold")
     eixo.plot([0, limite_grafico], [0, limite_grafico], "k--", linewidth=1, label="Previsão perfeita")
 
-    # As linhas pontilhadas mostram onde começa cada faixa de preço.
+    # obs.: as linhas pontilhadas mostram onde começa cada faixa de preço.
     for limite in limites_faixas[1:-1]:
         eixo.axvline(limite, color="gray", linestyle=":", linewidth=1)
 
@@ -279,7 +272,7 @@ def criar_registro_da_avaliacao(informacoes_modelos, quantidade_teste, hash_test
         "error_convention": "erro = previsão - valor real (positivo = superestimou)",
         "target_unit": UNIDADE_DO_PRECO,
         "top_n_errors": quantidade_erros,
-        "price_band_edges": [None if np.isinf(e) else float(e) for e in limites_faixas],  # None indica que a faixa não tem limite superior
+        "price_band_edges": [None if np.isinf(e) else float(e) for e in limites_faixas],  # "None" indica que a faixa não tem limite superior
         "price_band_rule": "faixa inclui o limite de baixo e exclui o de cima; usa o preço observado",
         "evaluation_seconds": round(tempo_gasto, 3),
         "environment": {
@@ -299,13 +292,13 @@ def avaliar_todos_os_modelos(
     pasta_resultados=M.PASTA_RESULTADOS,
     mostrar_detalhes=True,
 ):
-    """Faz a avaliação completa, salva os resultados e devolve as principais tabelas."""
+    """Faz a avaliação completa, salva os resultados e devolve as principais tabelas, paê"""
     inicio_avaliacao = time.perf_counter()
     pasta_dados_processados, pasta_modelos, pasta_resultados = Path(pasta_dados_processados), Path(pasta_modelos), Path(pasta_resultados)
     pasta_graficos = pasta_resultados / "figures"
     pasta_graficos.mkdir(parents=True, exist_ok=True)
 
-    # --- Carrega o conjunto de teste e os modelos já treinados ---
+    # Carrega o conjunto de teste e os modelos já treinados
     atributos_teste, precos_reais_teste = carregar_conjunto_teste(pasta_dados_processados)
     modelos_treinados, informacoes_modelos = carregar_modelos_treinados(pasta_modelos)
 
@@ -317,7 +310,7 @@ def avaliar_todos_os_modelos(
     modelo_selecionado = informacoes_modelos["selected_model"]
     nomes_exibicao = {name: dados_modelo["label"] for name, dados_modelo in informacoes_modelos["models"].items()}
 
-    # --- Gera as previsões e monta as tabelas ---
+    # Gera as previsões e monta as tabelas
     tabela_previsoes = criar_tabela_de_previsoes(atributos_teste, precos_reais_teste, modelos_treinados)
     metricas = criar_resumo_das_metricas(modelos_treinados, atributos_teste, precos_reais_teste, informacoes_modelos)
     maiores_erros = encontrar_maiores_erros(tabela_previsoes, modelo_selecionado, informacoes_modelos["feature_ranges"])
@@ -327,14 +320,14 @@ def avaliar_todos_os_modelos(
     maiores_erros.to_csv(pasta_resultados / "top_errors.csv", index=False)
     tabela_faixas.to_csv(pasta_resultados / "errors_by_price_band.csv", index=False)
 
-    # --- Gráficos ---
+    # Gráficos
     gerar_graficos_de_todos_os_modelos(tabela_previsoes, metricas, nomes_exibicao,
                                           pasta_graficos / "observed_vs_predicted_all_models.png")
     gerar_grafico_do_modelo_selecionado(tabela_previsoes, maiores_erros, modelo_selecionado, nomes_exibicao[modelo_selecionado],
                                         LIMITES_DAS_FAIXAS_DE_PRECO, pasta_graficos / "observed_vs_predicted_selected_model.png")
     gerar_grafico_de_erro_por_faixa(tabela_faixas, nomes_exibicao, LIMITES_DAS_FAIXAS_DE_PRECO, pasta_graficos / "mae_by_price_band.png")
 
-    # --- Salva as informações desta avaliação ---
+    # Salva as infos dessa avaliação
     dados_modelo = criar_registro_da_avaliacao(informacoes_modelos, len(precos_reais_teste), hash_teste,
                                  time.perf_counter() - inicio_avaliacao, LIMITES_DAS_FAIXAS_DE_PRECO, QUANTIDADE_DE_MAIORES_ERROS)
     (pasta_resultados / "evaluation_info.json").write_text(
@@ -348,7 +341,7 @@ def avaliar_todos_os_modelos(
 
 
 def mostrar_resumo(metricas, maiores_erros, tabela_faixas, modelo_selecionado, pasta_resultados):
-    """Mostra no terminal um resumo dos resultados que também foram salvos nos arquivos."""
+    # com o nome implica, mostra no terminal um resumo dos resultados que também foram salvos nos arquivos
     formatar_decimal = lambda valor: f"{valor:.2f}"
     print(f"\nMétricas no teste ({UNIDADE_DO_PRECO}):")
     print(metricas[["model", "test_mae", "test_rmse", "test_r2", "rmse_reduction_vs_baseline_pct"]]
