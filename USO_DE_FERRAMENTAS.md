@@ -24,3 +24,16 @@ João Kauê instalou as dependências em um ambiente virtual, executou a interfa
 
 Kauã utilizou o Gemini como ferramenta de aprendizado guiado na frente de Dados. O Gemini fazia perguntas sobre a lógica de cada etapa e auxiliou na escrita de `src/data.py` (importação, validação, deduplicação, agrupamento por coordenadas e divisão entre desenvolvimento e teste) e do `DADOS.md`. Utilizou o Claude (Anthropic) para interpretar os contratos entre as frentes e a funcionalidade do sistema e como revisor do repositório, com o código já escrito. 
 Kauã criou um ambiente virtual, executou `src/data.py` e os testes de dados. Após obter o hash SHA-256 do arquivo bruto pela primeira vez, registrou-o no `DADOS.md`, e o `data.py` passou a verificá-lo a cada execução, conferiu os números do `DADOS.md` na planilha original. 
+
+## Uso declarado por Natan
+
+Natan utilizou o Claude (Anthropic) na frente de Interface. A ferramenta gerou a primeira versão de `app.py` e de `src/predict.py` a partir do enunciado e do plano de divisão da equipe, adaptou essa versão aos nomes e aos formatos reais de `src/data.py`, `src/models.py` e `models/metadata.json` depois que o código dos colegas foi compartilhado, e sugeriu a renomeação de variáveis e funções para nomes mais claros. O Claude também explicou o funcionamento de `models.py`, `train.py` e `predict.py`, e ajudou a diagnosticar erros de instalação do Streamlit no Windows.
+
+As decisões de projeto da interface foram conferidas por Natan:
+
+- Os campos numéricos não têm limite mínimo, para que um valor negativo chegue à validação de `predict.py` e gere uma mensagem de erro explícita, em vez de ser bloqueado em silêncio pelo campo.
+- A data é informada por mês e ano e convertida para o formato `ano + mês/12` da base, com `codificar_data_transacao`.
+- O alerta de extrapolação usa os mínimos e máximos do desenvolvimento gravados em `metadata.json`, e avisa sem bloquear a previsão.
+- A previsão é exibida sempre com unidade, modelo e versão, e acompanhada dos avisos de que não é avaliação imobiliária oficial, não é intervalo de confiança e não prova capacidade de prever o mercado futuro.
+
+Natan instalou as dependências no Windows, executou a interface e verificou manualmente os casos principais: previsão com os valores padrão (44,05 pelo modelo selecionado), idade, distância e número de lojas negativos rejeitados, distância acima do máximo do treino com alerta, troca entre os quatro modelos, tabela comparativa, histórico com versão e unidade e exportação em CSV. A validação, o alerta e o carregamento do modelo foram cobertos pelos testes de `tests/test_predict.py`. A interface em si não tem teste automatizado; a verificação dela foi manual. A responsabilidade pelo código e pelas conclusões da frente de Interface é de Natan, que consegue localizar a implementação em `app.py` e `src/predict.py` e explicar as decisões acima.
