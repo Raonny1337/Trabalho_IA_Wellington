@@ -37,3 +37,7 @@ As decisões de projeto da interface foram conferidas por Natan:
 - A previsão é exibida sempre com unidade, modelo e versão, e acompanhada dos avisos de que não é avaliação imobiliária oficial, não é intervalo de confiança e não prova capacidade de prever o mercado futuro.
 
 Instalei as dependências no Windows, executei a interface e verifiquei manualmente os casos principais.
+
+## Uso declarado por André
+
+André utilizou o Claude (Anthropic) como ferramenta para implementar a etapa de modelagem, visto o conhecimento superficial na linguagem Pyhton e em aprendizado de máquina. Além disso, o Claude e o Gemini (Google) foram utilizados para tirar dúvidas sobre o trabalho e sobre a parte teórica. Eventuais erros ocorreram o Claude foi utilizado para que esses erros pudessem ser compreendidos e corrigidos.
