@@ -75,6 +75,7 @@ def limpar_parametros(parametros):
 
 
 def formatar_parametros(parametros):
+    #Segundo o Claude, quando o dicionário for vazio, o texto fica vazio, que é o mesmo que falso, e o "or" devolve a mensagem alternativa
     return ", ".join(f"{k}={v}" for k, v in parametros.items()) or "(sem hiperparametros)"
 
 
