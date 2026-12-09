@@ -1,22 +1,12 @@
-"""Treino e seleção dos modelos de regressão (questão 9).
-
-  1. carrega desenvolvimento e teste (preparados por src/data.py);
-  2. busca os hiperparâmetros de cada modelo com GroupKFold(5) SÓ no desenvolvimento;
-  3. escolhe o modelo de menor RMSE médio na validação;
-  4. só então mede cada modelo no teste, uma vez;
-  5. salva pipelines (.joblib), metadata.json e tabelas em results/.
-
-Uso:  python src/train.py
-"""
 import hashlib
 import json
 import sys
 from pathlib import Path
 
-if __package__ in (None, ""):  # permite rodar com `python src/train.py`
+if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import joblib
+import joblib   #pra salvar e carregar objetos python em arquivo
 import pandas as pd
 import sklearn
 
@@ -36,7 +26,7 @@ from src.data import (
 def treinar_todos_modelos(
     pasta_dados=PASTA_DADOS_TRATADOS, pasta_modelos=M.PASTA_MODELOS, pasta_resultados=M.PASTA_RESULTADOS, verbose=True
 ):
-    """Executa o protocolo completo e devolve os metadados (também salvos em pasta_modelos)."""
+    #aqui é executado o protocolo e são devolvidos os metadados que ficão salvos em pasta_modelos"""
     pasta_dados, pasta_modelos, pasta_resultados = Path(pasta_dados), Path(pasta_modelos), Path(pasta_resultados)
     pasta_modelos.mkdir(parents=True, exist_ok=True)
     pasta_resultados.mkdir(parents=True, exist_ok=True)
@@ -75,14 +65,13 @@ def treinar_todos_modelos(
         "feature_ranges": carregar_faixas_atributos(pasta_dados),  # base do alerta de extrapolação
         "seed": M.SEMENTE,
         "scikit_learn": sklearn.__version__,
-        # Hash sem diferenciar CRLF/LF; o evaluate.py confere se o teste mudou desde o treino.
         "data": {"test_sha256": hashlib.sha256((pasta_dados / ARQUIVO_TESTE).read_bytes().replace(b"\r\n", b"\n")).hexdigest()},
         "selected_model": selecionado,
         "models": info,
     }
     (pasta_modelos / "metadata.json").write_text(json.dumps(metadados, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    # Tabelas em results/.
+    #As tabelas ficam em results/.
     grade = pd.concat([pd.DataFrame(b.cv_results_).assign(model=n) for n, b in buscas.items()])
     grade["val_rmse_mean"] = -grade["mean_test_rmse"]  # volta ao sinal normal
     grade[["model", "params", "val_rmse_mean", "std_test_rmse", "rank_test_rmse"]].to_csv(
@@ -106,7 +95,7 @@ def treinar_todos_modelos(
     if verbose:
         colunas = ["model", "best_params", "val_mae_mean", "val_rmse_mean", "test_mae", "test_rmse", "test_r2"]
         print(comparacao[colunas].to_string(index=False, float_format=lambda v: f"{v:.3f}"))
-        print(f"\nModelo escolhido pela validação: {selecionado}")
+        print(f"\nModelo escolhido pela validacao: {selecionado}")
     return metadados
 
 
