@@ -42,9 +42,7 @@ Instalei as dependências no Windows, executei a interface e verifiquei manualme
 
 Raonny utilizou o ChatGPT (GPT) e o Claude (Anthropic) como ferramentas de apoio durante o desenvolvimento do projeto. As ferramentas auxiliaram na compreensão e implementação de trechos de código, além de esclarecer dúvidas relacionadas ao funcionamento do sistema e às tecnologias utilizadas.
 
-O uso foi mais frequente na elaboração e revisão dos arquivos Markdown e da documentação do projeto, incluindo a organização dos conteúdos, a melhoria da clareza dos textos e a adequação da escrita aos requisitos solicitados. Também foram utilizadas como apoio na elaboração e revisão do relatório, contribuindo para melhorar a estrutura, a coesão e a objetividade dos textos.
-
-As sugestões geradas pelas ferramentas foram analisadas e adaptadas conforme as necessidades do projeto.
+O ChatGPT (GPT) e o Claude (Anthropic) também foram utilizados na elaboração e revisão dos arquivos Markdown, nos gráficos e da documentação do projeto, incluindo a organização dos conteúdos, a melhoria da clareza dos textos e a adequação da escrita aos requisitos solicitados. Também foram utilizadas como apoio na elaboração e revisão do relatório, contribuindo para melhorar a estrutura, a coesão e a objetividade dos textos.
 
 ## Uso declarado por André
 
